@@ -2,7 +2,7 @@ import { addDays as addCalendarDays, format } from 'date-fns'
 import { useEffect, useId, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { deleteEntry, logEntry, restoreEntry } from '../../db/actions'
-import { addDays, formatValue, parseDayKey } from '../../domain'
+import { addDays, formatDayLong, formatValue, parseDayKey } from '../../domain'
 import type { DayKey, Entry, TrackerSnapshot } from '../../domain/types'
 import { BrandText } from '../../components/BrandText'
 import { Sheet } from '../../components/Sheet'
@@ -18,6 +18,8 @@ interface LogSheetProps {
   today: DayKey
   dayStartHour: number
   onClose: () => void
+  /** registra sempre neste dia (aberto pelo Histórico), sem a escolha Hoje/Ontem */
+  fixedDay?: DayKey
 }
 
 /** Converte (dia lógico, "HH:mm") em epoch ms respeitando a virada do dia. */
@@ -29,7 +31,7 @@ export function timestampFor(day: DayKey, hhmm: string, dayStartHour: number): n
   return date.getTime()
 }
 
-export function LogSheet({ snapshot, today, dayStartHour, onClose }: LogSheetProps) {
+export function LogSheet({ snapshot, today, dayStartHour, onClose, fixedDay }: LogSheetProps) {
   const open = snapshot !== null
   const tracker = snapshot?.tracker
   const toast = useToast()
@@ -52,7 +54,7 @@ export function LogSheet({ snapshot, today, dayStartHour, onClose }: LogSheetPro
 
   if (!snapshot || !tracker) return null
 
-  const day = which === 'today' ? today : addDays(today, -1)
+  const day = fixedDay ?? (which === 'today' ? today : addDays(today, -1))
   const dayEntries = snapshot.entries.filter((e) => e.day === day).sort((a, b) => b.timestamp - a.timestamp)
   const binaryDone = tracker.kind === 'binary' && dayEntries.length > 0
   const canSave = tracker.kind === 'scale' ? value >= 1 : tracker.kind === 'binary' ? !binaryDone : value > 0
@@ -134,15 +136,19 @@ export function LogSheet({ snapshot, today, dayStartHour, onClose }: LogSheetPro
       <div className="field-row">
         <div className="field">
           <span className="field-label">Dia</span>
-          <SegmentedControl
-            ariaLabel="Dia do registro"
-            value={which}
-            onChange={setWhich}
-            options={[
-              { value: 'today', label: 'Hoje' },
-              { value: 'yesterday', label: 'Ontem' },
-            ]}
-          />
+          {fixedDay ? (
+            <p className="log-fixed-day">{capitalize(formatDayLong(fixedDay))}</p>
+          ) : (
+            <SegmentedControl
+              ariaLabel="Dia do registro"
+              value={which}
+              onChange={setWhich}
+              options={[
+                { value: 'today', label: 'Hoje' },
+                { value: 'yesterday', label: 'Ontem' },
+              ]}
+            />
+          )}
         </div>
         <div className="field field-time">
           <label className="field-label" htmlFor={timeId}>
@@ -151,6 +157,8 @@ export function LogSheet({ snapshot, today, dayStartHour, onClose }: LogSheetPro
           <input id={timeId} className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
         </div>
       </div>
+
+      {!fixedDay && <p className="field-hint log-older-hint">Esqueceu um dia antes de ontem? Toque nele no calendário do Histórico.</p>}
 
       <div className="field">
         <label className="field-label" htmlFor={noteId}>
@@ -168,7 +176,7 @@ export function LogSheet({ snapshot, today, dayStartHour, onClose }: LogSheetPro
       </div>
 
       <div className="sheet-section">
-        <h3 className="sheet-subtitle">{which === 'today' ? 'Registros de hoje' : 'Registros de ontem'}</h3>
+        <h3 className="sheet-subtitle">{fixedDay ? 'Registros deste dia' : which === 'today' ? 'Registros de hoje' : 'Registros de ontem'}</h3>
         {dayEntries.length === 0 ? (
           <p className="muted">Nada registrado ainda.</p>
         ) : (
@@ -202,3 +210,5 @@ export function LogSheet({ snapshot, today, dayStartHour, onClose }: LogSheetPro
     </Sheet>
   )
 }
+
+const capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)

@@ -15,7 +15,7 @@ import { useEngineOptions } from '../../hooks/useEngineOptions'
 import { useSettings } from '../../hooks/useSettings'
 import { useRestDays, useSnapshots } from '../../hooks/useSnapshots'
 import { useToday } from '../../hooks/useToday'
-import { SCALE_FACES } from '../today/LogSheet'
+import { LogSheet, SCALE_FACES } from '../today/LogSheet'
 import { heatFraction } from './heat'
 import { YearView } from './YearGrid'
 
@@ -46,6 +46,8 @@ export function HistoryPage() {
   const [ym, setYm] = useState({ y: todayDate.getFullYear(), m: todayDate.getMonth() })
   const [filter, setFilter] = useState<string>('')
   const [selected, setSelected] = useState<DayKey | null>(null)
+  /** hábito sendo registrado no dia aberto */
+  const [logging, setLogging] = useState<string | null>(null)
   const swipe = useRef<{ x: number; y: number } | null>(null)
   const [view, setViewState] = useState<HistoryView>(() => (readLocal(VIEW_KEY) === 'year' ? 'year' : 'month'))
   const [year, setYear] = useState(() => todayDate.getFullYear())
@@ -213,7 +215,7 @@ export function HistoryPage() {
         <EmptyState title="Nada por aqui ainda">Seus registros aparecem neste calendário.</EmptyState>
       )}
 
-      <Sheet open={selected !== null} onClose={() => setSelected(null)} title={selected ? capitalize(formatDayLong(selected)) : ''}>
+      <Sheet open={selected !== null && logging === null} onClose={() => setSelected(null)} title={selected ? capitalize(formatDayLong(selected)) : ''}>
         {selected && (
           <>
             {dayEntries.length === 0 ? (
@@ -240,6 +242,29 @@ export function HistoryPage() {
                 })}
               </ul>
             )}
+            {selected <= today && snapshots && (
+              <div className="sheet-section day-log">
+                <h3 className="sheet-subtitle">Registrar neste dia</h3>
+                <ul className="day-log-list">
+                  {snapshots
+                    .filter((s) => !s.tracker.archived && (!filter || s.tracker.id === filter))
+                    .map((s) => {
+                      const n = s.entries.filter((e) => e.day === selected).length
+                      return (
+                        <li key={s.tracker.id}>
+                          <button type="button" className="day-log-row" onClick={() => setLogging(s.tracker.id)}>
+                            <span className="day-log-icon" aria-hidden="true">
+                              {s.tracker.icon}
+                            </span>
+                            <span className="day-log-name">{s.tracker.name}</span>
+                            <span className={`day-log-state${n ? ' is-done' : ''}`}>{n ? (n === 1 ? '1 registro' : `${n} registros`) : 'Registrar'}</span>
+                          </button>
+                        </li>
+                      )
+                    })}
+                </ul>
+              </div>
+            )}
             {selected <= today && (
               <button type="button" className="btn btn-ghost btn-block" onClick={() => void toggleRestDay(selected, null)}>
                 {selectedIsRest ? 'Remover folga' : 'Marcar como folga'}
@@ -249,6 +274,15 @@ export function HistoryPage() {
           </>
         )}
       </Sheet>
+      {selected && (
+        <LogSheet
+          snapshot={snapshots?.find((s) => s.tracker.id === logging) ?? null}
+          today={today}
+          dayStartHour={settings.dayStartHour}
+          fixedDay={selected}
+          onClose={() => setLogging(null)}
+        />
+      )}
     </div>
   )
 }
